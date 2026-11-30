@@ -168,7 +168,9 @@ def achar_camera(video):
     if len(perto) < 3:
         return W, H, None
     rosto = np.median(perto, axis=0)
-    if rosto[3] > H * 0.12:  # rosto grande = não é a caixinha da câmera (podcast, live só de câmera): imagem inteira
+    # rosto enorme = live só de câmera / podcast (não tem jogo pra mostrar embaixo): imagem inteira.
+    # Antes o limite era 12% da altura e cortava câmeras um pouco maiores (ex.: alanzoka, ~14%), que caíam no modo sem câmera.
+    if rosto[3] > H * 0.28:
         return W, H, None
     return W, H, rosto
 
@@ -493,7 +495,7 @@ def fazer(pasta, modelo_legenda="small"):
         tdir = pasta / f"corte_{i:02d}"
         tdir.mkdir(exist_ok=True)
         saida = destino / f"corte_{i:02d}.mp4"
-        assinatura = f"{s:.2f}-{e:.2f}-{m.get('titulo', '')}"
+        assinatura = f"{s:.2f}-{e:.2f}-{m.get('titulo', '')}-layout2"  # layout2: refaz cortes feitos com a câmera não achada
         if saida.exists() and (tdir / "feito.txt").exists() and (tdir / "feito.txt").read_text(encoding="utf-8") == assinatura:
             print("      já estava pronto", flush=True)
             feitos.append(saida)
