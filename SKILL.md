@@ -128,7 +128,11 @@ tudo, ordena pela nota e tira os que se sobrepõem. Conte: "Achei N momentos e f
 jogo embaixo, título de gancho, legenda palavra por palavra. Sem câmera, usa o jogo inteiro com fundo desfocado.
 Siga a regra 2 até aparecer **CORTES PRONTOS**.
 
-Saída: `~/clipper-gta6/cortes/NOME/corte_01.mp4` + `corte_01.txt` (legenda do post + crédito da live).
+Saída, em `~/clipper-gta6/cortes/NOME/`, pra cada corte:
+- `corte_01_shorts.mp4`: vertical 1080×1920, câmera em cima e jogo embaixo (Shorts/Reels/TikTok)
+- `corte_01_longo.mp4`: horizontal 1920×1080, imagem original da live com título e legenda (vídeo longo do YouTube)
+- `capa_01.jpg` (capa do Shorts) e `thumb_01.jpg` (thumbnail do vídeo longo)
+- `corte_01.txt`: legenda do post + crédito da live
 Diga onde estão e que é só postar. No Mac, abra a pasta pra pessoa: `open ~/clipper-gta6/cortes/NOME`
 (Windows: `explorer "$HOME\clipper-gta6\cortes\NOME"`).
 
