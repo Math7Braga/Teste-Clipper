@@ -248,6 +248,34 @@ def escrever_ass(caminho, titulo, palavras, dur, com_camera):
     Path(caminho).write_text("\n".join(linhas) + "\n", encoding="utf-8")
 
 
+def escrever_ass_longo(caminho, titulo, palavras, dur):
+    """Legenda da versão horizontal (1920x1080, vídeo longo do YouTube): título no alto, palavras embaixo."""
+    linhas = [
+        "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1920", "PlayResY: 1080", "WrapStyle: 0", "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
+        "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
+        "MarginL, MarginR, MarginV, Encoding",
+        "Style: Gancho,Montserrat ExtraBold,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,3,16,0,5,80,80,0,1",
+        "Style: Leg,Montserrat ExtraBold,66,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,6,3,5,80,80,0,1",
+        "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        f"Dialogue: 1,{_ass_tempo(0)},{_ass_tempo(dur)},Gancho,,0,0,0,,{{\\pos(960,80)}}{_limpo(titulo).upper()}",
+    ]
+    grupos = [palavras[i:i + 4] for i in range(0, len(palavras), 4)]
+    for g, grupo in enumerate(grupos):
+        prox = grupos[g + 1][0][0] if g + 1 < len(grupos) else dur
+        for k, (s, e, _) in enumerate(grupo):
+            fim = grupo[k + 1][0] if k + 1 < len(grupo) else (prox if prox - e < 0.6 else e + 0.25)
+            txt = " ".join(("{\\c&H00E5FF&}" if j == k else "{\\c&HFFFFFF&}") + _limpo(w).upper()
+                           for j, (_, _, w) in enumerate(grupo))
+            linhas.append(f"Dialogue: 0,{_ass_tempo(s)},{_ass_tempo(fim)},Leg,,0,0,0,,{{\\pos(960,950)}}{txt}")
+    Path(caminho).write_text("\n".join(linhas) + "\n", encoding="utf-8")
+
+
+FILTRO_LONGO = ("[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,"
+                "setsar=1,format=yuv420p,ass=legenda_longo.ass:fontsdir=fontes[v]")
+
+
 # ================================================================ baixar só o pedaço
 FORMATO = "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b"
 
@@ -494,9 +522,11 @@ def fazer(pasta, modelo_legenda="small"):
         print(f"\n[4/4] Corte {i}/{len(escolhidos)}: {m.get('titulo', '')}  ({hms(s)}–{hms(e)})", flush=True)
         tdir = pasta / f"corte_{i:02d}"
         tdir.mkdir(exist_ok=True)
-        saida = destino / f"corte_{i:02d}.mp4"
-        assinatura = f"{s:.2f}-{e:.2f}-{m.get('titulo', '')}-layout2"  # layout2: refaz cortes feitos com a câmera não achada
-        if saida.exists() and (tdir / "feito.txt").exists() and (tdir / "feito.txt").read_text(encoding="utf-8") == assinatura:
+        saida = destino / f"corte_{i:02d}_shorts.mp4"     # vertical 1080x1920: câmera em cima, jogo embaixo
+        saida_longo = destino / f"corte_{i:02d}_longo.mp4"  # horizontal 1920x1080: pro vídeo longo do YouTube
+        assinatura = f"{s:.2f}-{e:.2f}-{m.get('titulo', '')}-layout3"  # layout3: shorts + versão longa
+        if (saida.exists() and saida_longo.exists() and (tdir / "feito.txt").exists()
+                and (tdir / "feito.txt").read_text(encoding="utf-8") == assinatura):
             print("      já estava pronto", flush=True)
             feitos.append(saida)
             continue
@@ -527,17 +557,26 @@ def fazer(pasta, modelo_legenda="small"):
                filtro(W, H, rosto), "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
                "-crf", "19", "-r", "30", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
                str(saida.resolve())], cwd=tdir)
+        print("      versão longa (horizontal)…", flush=True)
+        escrever_ass_longo(tdir / "legenda_longo.ass", m.get("titulo", ""), palavras, dur)
+        rodar(["ffmpeg", "-y", "-loglevel", "error", "-i", "trecho.mp4", "-filter_complex", FILTRO_LONGO,
+               "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-r", "30",
+               "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(saida_longo.resolve())], cwd=tdir)
         link = info.get("webpage_url") or info["url"]
         if jan and (info.get("extractor_key") or "").lower().startswith("youtube"):
             link += ("&" if "?" in link else "?") + f"t={int(s)}s"  # abre a live no momento do corte
         post = (f"{m.get('titulo', '')}\n\n{m.get('post', '').strip()}\n\n"
                 f"Corte da live de {info.get('uploader') or info.get('channel')}: {link}\n")
-        saida.with_suffix(".txt").write_text(post, encoding="utf-8")
+        (destino / f"corte_{i:02d}.txt").write_text(post, encoding="utf-8")
         (tdir / "feito.txt").write_text(assinatura, encoding="utf-8")
         feitos.append(saida)
-        print(f"      PRONTO: {saida}", flush=True)
-    for velho in destino.glob("corte_*.*"):  # escolheu menos cortes que da última vez: tira os que sobraram
-        if velho.stem not in {f.stem for f in feitos}:
+        print(f"      PRONTO: {saida.name} + {saida_longo.name}", flush=True)
+    manter = {f"corte_{i:02d}" for i in range(1, len(feitos) + 1)}
+    for velho in destino.glob("corte_*.*"):  # escolheu menos cortes / formato antigo: tira o que sobrou
+        if velho.stem[:8] not in manter or velho.name == f"{velho.stem[:8]}.mp4":
+            velho.unlink(missing_ok=True)
+    for velho in destino.glob("*_*.jpg"):  # thumbs de cortes que não existem mais
+        if velho.stem.split("_")[0] in ("thumb", "capa") and f"corte_{velho.stem.split('_')[-1]}" not in manter:
             velho.unlink(missing_ok=True)
     print(f"\n{len(feitos)} cortes prontos pra postar em {destino}")
     try:  # thumbnail de cada corte; se der algum erro, os vídeos continuam prontos
